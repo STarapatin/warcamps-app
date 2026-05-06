@@ -1,0 +1,73 @@
+# Локальная разработка: hot reload, порты БД/Redis на хост, dev-образы API/Web.
+# Перед первым запуском: npm ci в ./web. API — Python (зависимости в образе backend).
+#
+# docker compose -f compose.yaml -f compose.dev.yaml up --build
+
+# Именованный том для node_modules: один и тот же при `compose up web` и `compose run web npm ci`
+# (анонимный том у run/up мог расходиться — пустой next в dev-сервере).
+volumes:
+  web_dev_node_modules:
+
+services:
+  db:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      dockerfile: Dockerfile.dev
+    environment:
+      NODE_ENV: development
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://[::1]:3000}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:4000}
+      WEB_APP_ORIGIN: ${WEB_APP_ORIGIN:-http://localhost:3000}
+      # Прокси админки Next → /v1/admin/* (тот же секрет в web)
+      ADMIN_API_SECRET: ${ADMIN_API_SECRET:-}
+      # Запуск rust-wiki playwright npm-скриптов: docker compose exec web (имя проекта как на хосте).
+      RUST_WIKI_WORKSPACE_ROOT: /workspace
+      RUST_WIKI_COMPOSE_PROJECT: warcamps
+      # Путь к Next/web внутри контейнера `web` (см. volumes web: repo в /workspace).
+      RUST_WIKI_WEB_APP_DIR: /workspace/web
+    volumes:
+      - ./backend:/app
+      # Корень репозитория: compose файлы для docker compose exec; не включать в прод.
+      - .:/workspace:rw
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "4000",
+        "--reload",
+        "--reload-dir",
+        "/app/app",
+      ]
+
+  web:
+    build:
+      dockerfile: Dockerfile.dev
+    # Монорепо в /workspace: npm-скрипты из web/ вызывают node ../scripts/… и ожидают ROOT рядом с scripts/.
+    working_dir: /workspace/web
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      NEXT_PUBLIC_ADMIN_PATH: ${NEXT_PUBLIC_ADMIN_PATH:-/admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      NEXT_PUBLIC_TWITCH_CHANNEL: ${NEXT_PUBLIC_TWITCH_CHANNEL:-}
+      TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
+      TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:-}
+      # SSR и route handlers внутри контейнера — только имя сервиса (не localhost из .env хоста)
+      API_URL: http://api:4000
+      ADMIN_API_SECRET: ${ADMIN_API_SECRET:-}
+    volumes:
+      - .:/workspace:rw
+      - web_dev_node_modules:/workspace/web/node_modules
+    # dev через webpack см. web/package.json (Turbopack в Next 16 ломал [locale]/… и /api/* в dev).
+    command: ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]

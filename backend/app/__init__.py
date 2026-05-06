@@ -1,0 +1,1 @@
+# WarCamps API (FastAPI)

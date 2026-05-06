@@ -1,0 +1,115 @@
+# Базовый стек WarCamps: Postgres, Redis, API (FastAPI), Web (Next.js).
+# Локалка: docker compose -f compose.yaml -f compose.dev.yaml up --build
+# Прод (на сервере): docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+
+name: warcamps
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+  mysql-data:
+
+services:
+  db:
+    image: postgres:16-alpine
+    networks: [internal]
+    environment:
+      POSTGRES_USER: warcamps
+      POSTGRES_PASSWORD: warcamps
+      POSTGRES_DB: warcamps
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warcamps -d warcamps"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    networks: [internal]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  playerranks-mysql:
+    image: mariadb:10.9
+    networks: [internal]
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_DATABASE: warcamps
+      MYSQL_USER: warcamps_user
+      MYSQL_PASSWORD: hk3yz75pljk9
+      MYSQL_ROOT_PASSWORD: hk3yz75pljk9
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uwarcamps_user -phk3yz75pljk9 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    networks: [internal]
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: 4000
+      # development: без JWT/CORS в .env (для боевого стека см. compose.prod.yaml)
+      NODE_ENV: development
+      DATABASE_URL: postgresql://warcamps:warcamps@db:5432/warcamps
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://[::1]:3000
+      API_PUBLIC_URL: http://localhost:4000
+      WEB_APP_ORIGIN: http://localhost:3000
+      ADMIN_API_SECRET: ${ADMIN_API_SECRET:-}
+      # Player Ranks (uMod) — MySQL для лидерборда
+      PLAYERRANKS_MYSQL_HOST: playerranks-mysql
+      PLAYERRANKS_MYSQL_PORT: 3306
+      PLAYERRANKS_MYSQL_USER: warcamps_user
+      PLAYERRANKS_MYSQL_PASSWORD: hk3yz75pljk9
+      PLAYERRANKS_MYSQL_DATABASE: warcamps
+      PLAYERRANKS_MYSQL_TABLE: playerranksdb
+      # Нецензурные ники (через запятую). Пример: "fuck,shit,мат". Пусто — фильтра нет.
+      NICK_BAD_WORDS: ${NICK_BAD_WORDS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+        NEXT_PUBLIC_ADMIN_PATH: ${NEXT_PUBLIC_ADMIN_PATH:-/admin}
+        NEXT_PUBLIC_TWITCH_CHANNEL: ${NEXT_PUBLIC_TWITCH_CHANNEL:-}
+    networks: [internal]
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      API_URL: http://api:4000
+      NEXT_PUBLIC_ADMIN_PATH: ${NEXT_PUBLIC_ADMIN_PATH:-/admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      NEXT_PUBLIC_TWITCH_CHANNEL: ${NEXT_PUBLIC_TWITCH_CHANNEL:-}
+      TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
+      TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:-}
+      ADMIN_API_SECRET: ${ADMIN_API_SECRET:-}
+    depends_on:
+      - api

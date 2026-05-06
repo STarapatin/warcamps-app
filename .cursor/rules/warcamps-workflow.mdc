@@ -1,0 +1,35 @@
+---
+description: WarCamps — доки, логи, код, UI/UX (приоритет диагностики)
+alwaysApply: true
+---
+
+# WarCamps — правила работы
+
+## 1. Документы и команды
+
+Перед задачей и при неясностях опирайся на проектные доки и скрипты:
+
+- [docs/DEVELOPMENT-PLAN.md](docs/DEVELOPMENT-PLAN.md) — фазы и бэклог
+- [docs/DEV-COMMANDS.md](docs/DEV-COMMANDS.md) — Docker, `./scripts/*.sh`, миграции, Stripe
+- [docs/BACKEND-PLAN.md](docs/BACKEND-PLAN.md) — API и инфраструктура
+- [docs/STRIPE-SETUP.md](docs/STRIPE-SETUP.md) — оплата и webhooks
+
+Не подсказывать пользователю «запусти логи сам» без необходимости: в реальной среде **выполняй** проверки (compose logs, build), если есть доступ.
+
+## 2. Код
+
+- Дифф только под задачу; стиль, импорты и уровень комментариев как в соседнем коде
+- Ясные типы, осмысленная обработка ошибок, без пустых `catch` и лишней абстракции
+
+## 3. Логи — первый шаг при поломках
+
+При сбоях **сначала** смотреть логи, не строить теории вслепую:
+
+- **Бэкенд:** `docker compose -f compose.yaml -f compose.dev.yaml logs api --tail 150` или `./scripts/dev-logs.sh api`
+- **Фронт:** консоль браузера и вкладка Network; локально — терминал `npm run dev` / `npm run build`
+
+Частые причины: образ `api` не пересобран после изменения `backend/requirements.txt` (`ModuleNotFoundError`), CORS, несовпадение хоста сайта и API (`localhost` vs `127.0.0.1`) для cookie сессии.
+
+## 4. UI / UX
+
+Любые экраны, тексты кнопок, состояния загрузки и ошибок — в линии с текущим сайтом: палитра `wc-*`, `GlassCard`, `wc-btn`, типографика и отступы как на соседних страницах. Ориентир: [web/docs/DESIGN-SYSTEM.md](web/docs/DESIGN-SYSTEM.md) и существующие компоненты в `web/src/components/`.

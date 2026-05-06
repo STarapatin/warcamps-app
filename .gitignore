@@ -1,0 +1,18 @@
+.env
+.env.local
+.env.*.local
+backend/dist
+backend/node_modules
+
+web/dist
+web/node_modules
+
+# Playwright: сессия после ручного прохода Cloudflare (не коммитить)
+scripts/.cache/
+tools/rust-wiki-mirror/.cache/
+tools/rust-wiki-mirror/out/
+tools/rust-wiki-mirror/venv/
+
+# Локальные дампы БД
+backups/
+*.sql.gz

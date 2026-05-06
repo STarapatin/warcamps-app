@@ -1,0 +1,31 @@
+# Прод: политики перезапуска, без проброса БД/Redis наружу (порты только у web/api).
+# В `.env` в корне репозитория задайте минимум:
+#   JWT_SECRET=<случайная строка ≥32 символов>
+#   CORS_ORIGINS=https://ваш-сайт,https://www.ваш-сайт
+#
+# NEXT_PUBLIC_API_URL=https://api.ваш-домен docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+
+services:
+  db:
+    restart: always
+
+  redis:
+    restart: always
+
+  api:
+    restart: always
+    environment:
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
+      WEB_APP_ORIGIN: ${WEB_APP_ORIGIN:?set WEB_APP_ORIGIN in .env}
+      ADMIN_API_SECRET: ${ADMIN_API_SECRET:-}
+
+  web:
+    restart: always
+    environment:
+      API_URL: http://api:4000
+      NEXT_PUBLIC_ADMIN_PATH: ${NEXT_PUBLIC_ADMIN_PATH:-/admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      ADMIN_API_SECRET: ${ADMIN_API_SECRET:-}
